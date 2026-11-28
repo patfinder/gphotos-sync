@@ -495,3 +495,17 @@ Fix: `add_selected_to_album` clicks the **Album** menu item when it appears,
 then picks the album. Each copy step now logs a warning naming the step that
 failed, so the next mismatch is visible from the log alone. Verified on the
 real account: one photo reached `From main` ("1 item added to album").
+
+### Fourth real run (2026-11-28): copies done, the new photo kept
+
+All 72 photos reached `From main`, but the one photo taken since `since` was
+kept as "in another album". Its info panel showed `_To Backup` and the
+subtitle `72 items · Shared · Jun 22, 2016 – Nov 1, 2026`: a date *range*
+with thin spaces (U+2009) around the dash. The subtitle pattern only allowed
+plain spaces, so the line was taken for a second album name. Fail-safe (the
+photo was kept), but wrong. The pattern now allows any whitespace around the
+dash. Kept photos now log which album names were seen, so a misread like this
+shows up in the log directly.
+
+The 71 older photos in `_To Backup` were taken before `since`, and v2 only
+ever deletes photos taken since that date, so it leaves them in main.

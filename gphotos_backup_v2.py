@@ -67,13 +67,14 @@ AUDIT_DAYS = 30   # re-check photos trashed this recently (Trash keeps them 60 d
 
 # The info panel shows a line under each album's name, e.g.
 # "1 item · Shared · Nov 22". A line counts as such a subtitle only if every
-# "·"-separated part is a count, "Shared" or a date, and no album has that
+# "·"-separated part is a count, "Shared" or a date (a range may use thin
+# spaces around the dash: "Jun 22, 2016 – Nov 1, 2026"), and no album has that
 # exact title. Anything else counts as an album name, which keeps the photo.
 _MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?"
 _DATE = rf"{_MONTH} \d{{1,2}}(?:, \d{{4}})?"
 SUBTITLE_PART_RE = re.compile(
     r"^(?:Shared(?: album)?|\d[\d,]* (?:items?|photos?|videos?)|Today|Yesterday|\d{4}"
-    rf"|{_DATE}|{_DATE} ?[–-] ?(?:{_MONTH} )?\d{{1,2}}(?:, \d{{4}})?)$", re.I)
+    rf"|{_DATE}|{_DATE}\s*[–—-]\s*(?:{_MONTH} )?\d{{1,2}}(?:, \d{{4}})?)$", re.I)
 
 
 def is_subtitle(line):
@@ -524,8 +525,10 @@ def cmd_run(cfg, args):
                     c["kept: info panel didn't load"] += 1
                     log(f"  kept (couldn't confirm its albums): {label}")
                     continue
-                if lines and other_albums(lines, cfg.transfer_album, known_titles):
+                others = lines and other_albums(lines, cfg.transfer_album, known_titles)
+                if others:
                     c["kept: in another album"] += 1
+                    log(f"  kept (also in {', '.join(map(repr, others))}): {label}")
                     review.append(item["url"])
                     continue
                 if self_tested is None:
@@ -566,7 +569,7 @@ def cmd_run(cfg, args):
             problems=len(log.problems),
             **{"_".join(re.findall(r"[a-z]+", k)): v for k, v in c.items()})
         for url in review:
-            log(f"  review (kept, in an album other than '{cfg.keep_album}'): {url}")
+            log(f"  review (kept, also in an album other than '{cfg.transfer_album}'): {url}")
         if not dry:
             state.add("run", at=datetime.now().isoformat(timespec="seconds"),
                       summary=summary, problems=log.problems)
