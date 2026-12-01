@@ -203,6 +203,29 @@ def album_keys(web, url):
     return set(tiles), Counter(label_key(t["label"]) for t in tiles.values())
 
 
+# Videos can take a while (seen: minutes) to show up on the backup album after
+# "Add to album"; photos show up at once. Re-read the album at these delays
+# (seconds) before calling a copy missing.
+CONFIRM_WAITS = (0, 20, 40, 60, 90)
+
+
+def wait_for_keys(web, url, want, log, waits=CONFIRM_WAITS):
+    """Re-read the album at `url` until it holds at least `want[key]` of every
+    key, or the waits run out. Returns the last Counter of keys read."""
+    import time
+    counts = Counter()
+    for i, delay in enumerate(waits):
+        if delay:
+            missing = sum(max(0, n - counts[k]) for k, n in want.items())
+            log(f"  waiting {delay}s for {missing} copy(ies) to show up (videos take longer)")
+            time.sleep(delay)
+        counts = Counter(label_key(t["label"])
+                         for t in web.collect(url, gw.ITEM_LINK, gw.media_id).values())
+        if all(counts[k] >= n for k, n in want.items()):
+            break
+    return counts
+
+
 def album_index(web):
     """{title: url} of every album the account has or has joined. Album
     tiles don't carry reliable titles, so each album is opened once."""
@@ -440,9 +463,8 @@ def cmd_run(cfg, args):
                             tried[key].append(tid)
                     if n == 0:
                         key = batch[0][1]
-                        canary = Counter(
-                            label_key(x["label"])
-                            for x in backup.collect(b_own, gw.ITEM_LINK, gw.media_id).values())
+                        canary = wait_for_keys(backup, b_own,
+                                               Counter({key: backup_counts[key] + 1}), log)
                         if canary[key] <= backup_counts[key]:
                             log.problem(f"The first photo saved in the backup account didn't "
                                         f"appear on '{cfg.backup_album}', so the rest were not "
@@ -455,9 +477,8 @@ def cmd_run(cfg, args):
                             f"{len(todo) - 1} more to copy")
                 if tried:
                     before = backup_counts
-                    backup_counts = Counter(
-                        label_key(t["label"])
-                        for t in backup.collect(b_own, gw.ITEM_LINK, gw.media_id).values())
+                    want = Counter({k: before[k] + len(v) for k, v in tried.items()})
+                    backup_counts = wait_for_keys(backup, b_own, want, log)
                     # Only copies that showed up on the album count as saved;
                     # the rest are tried again next run.
                     unconfirmed = 0

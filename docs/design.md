@@ -509,3 +509,16 @@ shows up in the log directly.
 
 The 71 older photos in `_To Backup` were taken before `since`, and v2 only
 ever deletes photos taken since that date, so it leaves them in main.
+
+### Fifth real run (2026-11-30): videos show up late on `From main`
+
+Two videos stayed in main. A read-only check afterwards found both on
+`From main`, with tile labels matching on every page (`Video - Portrait -
+Nov 29, 2026, 5:05:32 PM`). So the copy worked, but videos appear on the
+backup album later than photos, and v2 re-read the album once, straight after
+"Add to album". It called them missing and, fail-safe, kept them in main.
+
+Fix: `wait_for_keys` re-reads `From main` at 0/20/40/60/90 s until every
+expected copy is there (both for the first-copy check and the end-of-step
+check). The run is up to ~3.5 min longer only when something is missing.
+Anything still missing after that is retried next run, as before.
