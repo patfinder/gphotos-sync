@@ -26,31 +26,43 @@ window it opens.
 
 Requirements
 ------------
-- Linux, 64-bit (x86_64), e.g. Ubuntu 24.04 or newer.
-- Google Chrome installed (or Chromium). If it's somewhere unusual, set
-  GPHOTOS_CHROME=/path/to/chrome.
+- Windows 10/11 (64-bit), or Linux 64-bit (x86_64).
+- Google Chrome installed (or Chromium). If it's somewhere unusual, set the
+  environment variable GPHOTOS_CHROME to the path of chrome / chrome.exe.
 - Two Google accounts: MAIN and BACKUP. The backup account needs enough
   storage for the photos you move.
 - Google Photos shown in English is assumed (the tool asks for English pages).
 
 Install
 -------
-    unzip gphotos-backup-v2-linux-x86_64.zip
-    mkdir -p ~/gphotos-backup
-    mv gphotos-backup-v2 ~/gphotos-backup/
+Windows:
+  1. Unzip gphotos-backup-v2-windows-x64.zip into its own folder, e.g.
+     C:\gphotos-backup
+  2. Open that folder, click the address bar, type  cmd  and press Enter.
+     Use the commands below with  gphotos-backup-v2.exe  in that window.
+  3. Windows may warn that the program is from an unknown publisher (it isn't
+     signed). Choose "More info" -> "Run anyway" if you trust the sender.
+
+Linux:
+    unzip gphotos-backup-v2-linux-x86_64.zip -d ~/gphotos-backup
     cd ~/gphotos-backup
     chmod +x gphotos-backup-v2
 
 Keep the program in its own folder: its settings file and the two Chrome
 sign-in folders are created next to it.
 
+Below, commands are written for Linux (./gphotos-backup-v2). On Windows use
+gphotos-backup-v2.exe instead, e.g.  gphotos-backup-v2.exe run --dry-run
+
 One-time setup
 --------------
-1. Write the settings file, then edit it:
+1. Write the settings file, then edit it (Notepad is fine):
        ./gphotos-backup-v2 init
    This creates backup_v2.toml. Check at least:
      since        = only photos taken on/after this date are moved
      archive_dir  = where the computer copy goes
+                    (on Windows e.g. archive_dir = "C:/Users/you/Pictures/gphotos-archive",
+                     with forward slashes)
      keep_album, transfer_album, backup_album = album names (defaults below)
 
 2. Sign in (a Chrome window opens each time; sign in, then close it):
@@ -73,9 +85,12 @@ Use
     ./gphotos-backup-v2 run              # does it
     ./gphotos-backup-v2 status           # what has been done so far
 
-Run it every day automatically (systemd user timer, default 02:00):
+Run it every day automatically (default 02:00):
     ./gphotos-backup-v2 install-schedule --time 02:00
     ./gphotos-backup-v2 uninstall-schedule
+  Linux: a systemd user timer. Windows: a Task Scheduler task named
+  "gphotos-backup-v2" that runs while you're signed in to Windows (the
+  computer must be on at that time; it doesn't wake it up).
 
 The first run can take a while; later runs only handle new photos. The log is
 in the archive folder: .gphotos_backup_v2.log
@@ -87,7 +102,7 @@ Safety
   where Google keeps them for 60 days.
 - Photos in "_Keep It" or in any other album are never deleted from MAIN.
 - If anything looks wrong (signed out, page changed, a copy missing), it
-  makes no deletions and tells you (desktop notification and the log).
+  makes no deletions and tells you (a desktop notification, and the log).
 - Try "run --dry-run" first.
 
 Privacy

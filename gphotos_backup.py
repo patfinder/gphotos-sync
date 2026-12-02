@@ -31,7 +31,6 @@ Commands:
     python gphotos_backup.py uninstall-schedule
 """
 import argparse
-import fcntl
 import hashlib
 import json
 import mimetypes
@@ -162,7 +161,7 @@ class Log:
         print(line, flush=True)
         if self.path:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            with open(self.path, "a") as f:
+            with open(self.path, "a", encoding="utf-8") as f:
                 f.write(line + "\n")
         self._push(msg, level, fields)
 
@@ -189,8 +188,48 @@ class Log:
             self(f"(Loki unreachable, not sending the rest of this run there: {e})")
 
 
+def lock_file(f):
+    """Exclusive, non-blocking lock on the open file `f` (Linux, macOS and
+    Windows). False if another process holds it."""
+    try:
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+def has_display():
+    """Whether a visible Chrome window can be shown (Windows always can)."""
+    return os.name == "nt" or bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
+_WIN_NOTIFY = r"""
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$n = New-Object System.Windows.Forms.NotifyIcon
+$n.Icon = [System.Drawing.SystemIcons]::Information
+$n.Visible = $true
+$n.ShowBalloonTip(10000, $env:GPS_TITLE, $env:GPS_BODY, 'Info')
+Start-Sleep -Seconds 10
+$n.Dispose()
+"""
+
+
 def notify(title, body):
     """Desktop notification; never fails the run."""
+    if os.name == "nt":
+        try:
+            env = dict(os.environ, GPS_TITLE=title, GPS_BODY=body[:250])
+            subprocess.Popen(["powershell", "-NoProfile", "-WindowStyle", "Hidden",
+                              "-Command", _WIN_NOTIFY], env=env,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except Exception:
+            pass
+        return
     if shutil.which("notify-send"):
         try:
             subprocess.run(["notify-send", "-a", "Photos backup", title, body], timeout=10)
@@ -212,7 +251,7 @@ class State:
         self.downloaded, self.uploaded, self.trashed = {}, {}, set()
         self.keep_album_url, self.last_run = None, None
         if self.path.exists():
-            for line in self.path.open():
+            for line in self.path.open(encoding="utf-8"):
                 r = json.loads(line)
                 ev = r.get("event")
                 if ev == "downloaded":
@@ -228,7 +267,7 @@ class State:
 
     def _append(self, rec):
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.path.open("a") as f:
+        with self.path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(rec) + "\n")
 
     def add(self, event, **fields):
@@ -460,9 +499,7 @@ def cmd_run(cfg, args):
     root.mkdir(parents=True, exist_ok=True)
     log = Log(root / LOG_NAME, cfg.loki_url, dry=args.dry_run)
     lock = open(root / LOCK_NAME, "w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
+    if not lock_file(lock):
         print("Another backup run is in progress; exiting.")
         return 0
 
@@ -483,7 +520,7 @@ def cmd_run(cfg, args):
         uploads_ok = False
         log.problem(f"Uploads to the backup account are skipped this run: {e}")
 
-    headless = cfg.headless or not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    headless = cfg.headless or not has_display()
     try:
         web = gw.PhotosWeb(str(cfg.main_browser_profile), headless=headless)
     except SystemExit as e:
@@ -633,7 +670,7 @@ def cmd_init(args):
     path = Path(args.config)
     if path.exists():
         sys.exit(f"{path} already exists; edit it directly.")
-    path.write_text(CONFIG_TEMPLATE)
+    path.write_text(CONFIG_TEMPLATE, encoding="utf-8")
     print(f"Wrote {path}. Edit archive_dir and since, then run login-main and auth-backup.")
 
 

@@ -535,3 +535,27 @@ doesn't use them). A one-file binary unpacks to a temp folder, so `HERE`
 Playwright driver (Node). Alternatives: Nuitka (slower build, similar size,
 same driver), or shipping the Python source with a venv (needs Python on
 the target).
+
+### Windows build (2026-12-02)
+
+PyInstaller can't cross-compile, so Windows (and the release Linux) binaries
+are built by GitHub Actions (`.github/workflows/build.yml`, manual or on a
+`v*` tag), each tested against the fake site with `tests/e2e.py --exe`.
+The Linux release is built on Ubuntu 22.04 for an older glibc baseline.
+
+Code changes for Windows:
+- Run lock: `fcntl.flock` → `v1.lock_file` (`msvcrt.locking` on Windows).
+- Chrome: also looked for under Program Files / LocalAppData.
+- Closing Chrome: on Windows `terminate()` is a hard kill that can lose the
+  sign-in cookies, so `close()` first sends CDP `Browser.close` and waits.
+  Linux keeps SIGTERM, which is known to work.
+- Schedule: Task Scheduler (`schtasks /SC DAILY`, runs while the user is
+  signed in, since Chrome needs the session) instead of systemd.
+- Notifications: a PowerShell tray balloon instead of `notify-send`.
+- Text: logs/state/config are read and written as UTF-8; the binaries run in
+  Python's UTF-8 mode, and console output never fails on characters the
+  console can't show.
+- Headless only when there's no display; Windows always has one.
+
+The fake site (`tests/fake_photos_site.py`) and the test runner are now in
+the repo so CI can run them; before, they lived only in a scratch folder.

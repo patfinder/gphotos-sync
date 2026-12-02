@@ -149,11 +149,22 @@ def _line_re(text):
     return re.compile(r"(?m)^\s*" + re.escape(text) + r"\s*$")
 
 
+def _windows_chromes():
+    out = []
+    for base in (os.environ.get("PROGRAMFILES"), os.environ.get("PROGRAMFILES(X86)"),
+                 os.environ.get("LOCALAPPDATA")):
+        if base:
+            out.append(os.path.join(base, "Google", "Chrome", "Application", "chrome.exe"))
+            out.append(os.path.join(base, "Chromium", "Application", "chrome.exe"))
+    return out
+
+
 def _find_chrome():
     import shutil
     for name in (os.environ.get("GPHOTOS_CHROME"), "google-chrome", "google-chrome-stable",
                  "chromium", "chromium-browser",
-                 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"):
+                 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                 *(_windows_chromes() if os.name == "nt" else ())):
         if name and (shutil.which(name) or os.path.isfile(name)):
             return shutil.which(name) or name
     return None
@@ -252,6 +263,14 @@ class PhotosWeb:
             raise
 
     def close(self):
+        if os.name == "nt":
+            # On Windows terminate() is a hard kill, which can lose the
+            # sign-in cookies; ask Chrome to close itself instead.
+            try:
+                self.browser.new_browser_cdp_session().send("Browser.close")
+                self._proc.wait(timeout=15)
+            except Exception:
+                pass
         try:
             self.browser.close()
         except Exception:

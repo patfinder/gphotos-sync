@@ -10,7 +10,7 @@ PY=${PYTHON:-python3}
 .venv-build/bin/pip install -q "playwright>=1.45" "pyinstaller>=6.0"
 .venv-build/bin/pyinstaller --noconfirm --clean --onefile \
     --name gphotos-backup-v2 \
-    --collect-all playwright \
+    --python-option "X utf8" --collect-all playwright \
     --exclude-module google --exclude-module google_auth_oauthlib \
     --exclude-module requests --exclude-module tkinter \
     gphotos_backup_v2.py

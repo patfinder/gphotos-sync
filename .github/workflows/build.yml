@@ -1,0 +1,67 @@
+name: build v2 binaries
+
+# Builds gphotos-backup-v2 for Windows and Linux, tests each binary against
+# the fake site (tests/e2e.py), and uploads zips (binary + release/README.txt).
+# Pushing a tag like v2.0.0 also publishes them as a GitHub release.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            exe: gphotos-backup-v2.exe
+            zip: gphotos-backup-v2-windows-x64.zip
+          - os: ubuntu-22.04   # older glibc: the binary runs on more Linux versions
+            exe: gphotos-backup-v2
+            zip: gphotos-backup-v2-linux-x86_64.zip
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install build tools
+        run: pip install "playwright>=1.45" "pyinstaller>=6.0"
+      - name: Build
+        shell: bash
+        run: >
+          pyinstaller --noconfirm --clean --onefile --name gphotos-backup-v2
+          --python-option "X utf8" --collect-all playwright
+          --exclude-module google --exclude-module google_auth_oauthlib
+          --exclude-module requests --exclude-module tkinter
+          gphotos_backup_v2.py
+      - name: Smoke test
+        shell: bash
+        run: dist/${{ matrix.exe }} --help
+      - name: End-to-end test against the fake site
+        shell: bash
+        run: python tests/e2e.py --exe dist/${{ matrix.exe }}
+      - name: Zip
+        shell: bash
+        run: |
+          mkdir pkg
+          cp dist/${{ matrix.exe }} release/README.txt pkg/
+          cd pkg
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            7z a -tzip ../${{ matrix.zip }} *
+          else
+            zip -9 ../${{ matrix.zip }} *
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.zip }}
+          path: ${{ matrix.zip }}
+      - name: Publish release (tags only)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.zip }}

@@ -44,7 +44,6 @@ Commands:
     python gphotos_backup_v2.py uninstall-schedule
 """
 import argparse
-import fcntl
 import json
 import os
 import re
@@ -162,7 +161,7 @@ class State:
         self.downloaded, self.shared, self.saved, self.trashed = {}, set(), {}, {}
         self.last_run = None
         if self.path.exists():
-            for line in self.path.open():
+            for line in self.path.open(encoding="utf-8"):
                 self._apply(json.loads(line))
 
     def _apply(self, r):
@@ -181,7 +180,7 @@ class State:
     def add(self, event, **fields):
         rec = {"event": event, **fields}
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.path.open("a") as f:
+        with self.path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(rec) + "\n")
         self._apply(rec)
         return rec
@@ -273,7 +272,7 @@ def album_check_works(web, keep_ids, cfg, known_titles, log, samples=3):
 
 
 def start_browser(profile, cfg, log, who):
-    headless = cfg.headless or not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    headless = cfg.headless or not v1.has_display()
     try:
         return gw.PhotosWeb(str(profile), headless=headless)
     except SystemExit as e:
@@ -306,9 +305,7 @@ def cmd_run(cfg, args):
     log = v1.Log(root / LOG_NAME, cfg.loki_url, dry=args.dry_run)
     # Same lock as v1: two tools must never work on one archive at once.
     lock = open(root / v1.LOCK_NAME, "w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
+    if not v1.lock_file(lock):
         print("Another backup run is in progress; exiting.")
         return 0
 
@@ -614,7 +611,7 @@ def cmd_init(args):
     path = Path(args.config)
     if path.exists():
         sys.exit(f"{path} already exists; edit it directly.")
-    path.write_text(CONFIG_TEMPLATE)
+    path.write_text(CONFIG_TEMPLATE, encoding="utf-8")
     print(f"Wrote {path}. Edit archive_dir and since, then run login-main and login-backup.")
 
 
@@ -712,12 +709,39 @@ def cmd_status(cfg, args):
             print(f"  PROBLEM: {p}")
     else:
         print("No completed run yet.")
+    if os.name == "nt":
+        task = subprocess.run(["schtasks", "/Query", "/TN", UNIT, "/FO", "LIST"],
+                              capture_output=True, text=True)
+        when = [l.strip() for l in task.stdout.splitlines() if l.startswith("Next Run Time")]
+        print("Schedule:", (when[0] if when else "installed") if task.returncode == 0
+              else "not installed")
+        return
     timer = subprocess.run(["systemctl", "--user", "list-timers", f"{UNIT}.timer", "--no-legend"],
                            capture_output=True, text=True)
     print("Schedule:", timer.stdout.strip() or "not installed")
 
 
+def install_schedule_windows(cfg, args):
+    """Windows: a daily Task Scheduler task, run as this user while signed in
+    (Chrome needs the user's session)."""
+    exe = f'"{Path(sys.executable).resolve()}"' if FROZEN else \
+        f'"{sys.executable}" "{HERE / "gphotos_backup_v2.py"}"'
+    cmd = f'{exe} --config "{cfg.path}" run'
+    if len(cmd) > 261:
+        sys.exit("The program's path is too long for Task Scheduler (max 261 characters); "
+                 "move it to a shorter folder such as C:\\gphotos-backup.")
+    r = subprocess.run(["schtasks", "/Create", "/F", "/SC", "DAILY", "/ST", args.time,
+                        "/TN", UNIT, "/TR", cmd], capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit(f"Couldn't create the scheduled task: {r.stderr.strip() or r.stdout.strip()}")
+    print(f"Installed: Task Scheduler task '{UNIT}', daily at {args.time} while you're signed in.")
+    print(f"Run once now with: schtasks /Run /TN {UNIT}")
+    print(f"Logs: {cfg.archive_dir / LOG_NAME}")
+
+
 def cmd_install_schedule(cfg, args):
+    if os.name == "nt":
+        return install_schedule_windows(cfg, args)
     other = subprocess.run(["systemctl", "--user", "is-enabled", f"{v1.UNIT}.timer"],
                            capture_output=True, text=True).stdout.strip()
     if other == "enabled":
@@ -755,6 +779,10 @@ WantedBy=timers.target
 
 
 def cmd_uninstall_schedule(cfg, args):
+    if os.name == "nt":
+        subprocess.run(["schtasks", "/Delete", "/F", "/TN", UNIT])
+        print("Schedule removed.")
+        return
     subprocess.run(["systemctl", "--user", "disable", "--now", f"{UNIT}.timer"])
     unit_dir = Path("~/.config/systemd/user").expanduser()
     for ext in ("service", "timer"):
@@ -779,13 +807,18 @@ def build_parser():
     r.add_argument("--dry-run", action="store_true",
                    help="Show what would be downloaded, shared, saved and trashed; change nothing")
     sub.add_parser("status", help="Show totals, the last run and the schedule")
-    s = sub.add_parser("install-schedule", help="Run daily via a systemd user timer")
+    s = sub.add_parser("install-schedule", help="Run daily (systemd user timer; Task Scheduler on Windows)")
     s.add_argument("--time", default="02:00", help="Time of day, HH:MM (default 02:00)")
     sub.add_parser("uninstall-schedule", help="Remove the schedule")
     return p
 
 
 def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except Exception:
+            pass
     args = build_parser().parse_args(argv)
     if args.command == "init":
         return cmd_init(args)
