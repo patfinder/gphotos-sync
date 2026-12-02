@@ -2,11 +2,20 @@ name: build v2 binaries
 
 # Builds gphotos-backup-v2 for Windows and Linux, tests each binary against
 # the fake site (tests/e2e.py), and uploads zips (binary + release/README.txt).
-# Pushing a tag like v2.0.0 also publishes them as a GitHub release.
+# Runs when v2's code is pushed, or by hand once this file is on the default
+# branch. Pushing a tag like v2.0.0 also publishes them as a GitHub release.
 on:
   workflow_dispatch:
   push:
     tags: ["v*"]
+    branches: ["**"]
+    paths:
+      - gphotos_backup_v2.py
+      - gphotos_backup.py
+      - gphotos_web.py
+      - tests/**
+      - release/README.txt
+      - .github/workflows/build.yml
 
 permissions:
   contents: write
