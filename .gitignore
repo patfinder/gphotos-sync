@@ -12,3 +12,11 @@ backup_v2.toml
 
 # Local downloads (personal photos)
 photos/
+
+# Binary build (build.sh)
+.venv-build/
+build/
+dist/
+*.spec
+release/*.zip
+release/gphotos-backup-v2

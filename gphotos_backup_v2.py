@@ -58,8 +58,13 @@ from pathlib import Path
 import gphotos_backup as v1
 import gphotos_web as gw
 
-HERE = Path(__file__).resolve().parent
+FROZEN = getattr(sys, "frozen", False)   # running as the PyInstaller binary
+# Config, profiles and the like sit next to the script, or next to the binary
+# (a one-file binary unpacks itself to a temporary folder, so not __file__).
+HERE = Path(sys.executable if FROZEN else __file__).resolve().parent
 DEFAULT_CONFIG = HERE / "backup_v2.toml"
+RUN_CMD = (f"{Path(sys.executable).resolve()}" if FROZEN
+           else f"{sys.executable} {HERE / 'gphotos_backup_v2.py'}")
 STATE_NAME = ".gphotos_backup_v2_state.jsonl"
 LOG_NAME = ".gphotos_backup_v2.log"
 UNIT = "gphotos-backup-v2"
@@ -727,7 +732,7 @@ After=network-online.target
 [Service]
 Type=oneshot
 WorkingDirectory={HERE}
-ExecStart={sys.executable} {HERE / 'gphotos_backup_v2.py'} --config {cfg.path} run
+ExecStart={RUN_CMD} --config {cfg.path} run
 TimeoutStartSec=6h
 Nice=10
 """)

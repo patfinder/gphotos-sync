@@ -406,3 +406,14 @@ the command is cheap and idempotent.
   yourself as a test user — no Google app review is required. If you
   later want other people to use this, the app would need Google's
   verification process.
+
+## v2 as a single binary (Linux)
+
+```bash
+./build.sh            # -> dist/gphotos-backup-v2 (PyInstaller, one file)
+```
+
+The binary needs no Python, only Google Chrome. Put it in its own folder:
+`backup_v2.toml` and the Chrome sign-in folders are created next to it, and
+`install-schedule` makes the timer run the binary. `release/README.txt` is
+the guide shipped in the zip.

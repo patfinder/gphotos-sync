@@ -522,3 +522,16 @@ Fix: `wait_for_keys` re-reads `From main` at 0/20/40/60/90 s until every
 expected copy is there (both for the first-copy check and the end-of-step
 check). The run is up to ~3.5 min longer only when something is missing.
 Anything still missing after that is retried next run, as before.
+
+### v2 as a binary (2026-12-01)
+
+PyInstaller `--onefile`, built by `build.sh` in its own venv. Playwright's
+driver is bundled (`--collect-all playwright`); no browser is, since v2
+drives the installed Chrome. v1's Google API libraries are excluded (v2
+doesn't use them). A one-file binary unpacks to a temp folder, so `HERE`
+(config, profiles) is the binary's folder when frozen, and
+`install-schedule` writes the binary as `ExecStart`. Built on glibc 2.39
+(Ubuntu 24.04), so it needs that or newer. Size: ~66 MB, mostly the
+Playwright driver (Node). Alternatives: Nuitka (slower build, similar size,
+same driver), or shipping the Python source with a venv (needs Python on
+the target).
